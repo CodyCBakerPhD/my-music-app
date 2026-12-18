@@ -15,10 +15,7 @@ function reports(theme, fill) {
             container.className = "panel prose";
             container.style.margin = "1rem";
             container.innerHTML = '<div id="folder_check" hidden></div><div id="build_result"></div>';
-            queueMicrotask(() => {
-                fill();
-                for (const details of container.querySelectorAll("details")) details.open = true;
-            });
+            queueMicrotask(fill);
             return container;
         },
     };
@@ -29,6 +26,15 @@ const layout = classifyFiles(
         path: `music/source/${name}.mp3`,
         file: new Blob(),
     }))
+);
+
+/** Every song but two, one of them present under different capitals. */
+const nearlyComplete = classifyFiles(
+    getLibrary()
+        .songs.map((song) => song.name)
+        .filter((name) => name !== "Golden" && name !== "Rivers in the Desert")
+        .concat("Rivers In the Desert")
+        .map((name) => ({ path: `music/source/${name}.mp3`, file: new Blob() }))
 );
 
 const problems = {
@@ -51,6 +57,8 @@ const success = {
 
 export const FolderCheckDark = reports("dark", () => renderFolderCheck(layout, getLibrary()));
 export const FolderCheckLight = reports("light", () => renderFolderCheck(layout, getLibrary()));
+export const FolderCheckNearlyCompleteDark = reports("dark", () => renderFolderCheck(nearlyComplete, getLibrary()));
+export const FolderCheckNearlyCompleteLight = reports("light", () => renderFolderCheck(nearlyComplete, getLibrary()));
 export const SuccessDark = reports("dark", () => renderResult(success));
 export const SuccessLight = reports("light", () => renderResult(success));
 export const ProblemsDark = reports("dark", () => renderResult(problems));

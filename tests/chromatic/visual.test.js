@@ -58,9 +58,6 @@ test.describe("Music", () => {
             await page.locator("#generate_btn").click();
             await download;
             await page.locator("#build_result .callout").waitFor();
-            await page.locator("#folder_check details, #build_result details").evaluateAll((elements) => {
-                for (const element of elements) element.open = true;
-            });
             await mockVersion(page);
             await expectNoHorizontalOverflow(page);
             await takeSnapshot(page, testInfo.title, testInfo);

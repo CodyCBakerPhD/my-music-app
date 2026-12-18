@@ -521,34 +521,198 @@ a:focus-visible {
     accent-color: var(--accent);
 }
 
-details {
-    margin: 0.5rem 0;
+/* Build reports: summary cards, callouts, and chip lists. */
+
+.report-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+    gap: 0.6rem;
+    margin: 1rem 0 0.5rem;
 }
 
-summary {
-    cursor: pointer;
-    font-weight: 600;
+.report-stats .stat {
+    background: var(--surface-2);
+    padding: 0.65rem 0.85rem;
+    font-size: 0.8rem;
+    line-height: 1.3;
 }
 
-ul.compact {
-    margin: 0.35rem 0;
-    padding-left: 1.25rem;
-    font-size: 0.9rem;
+.callout .report-stats .stat {
+    background: var(--surface);
+}
+
+.report-stats .stat-value {
+    font-size: 1.45rem;
+    line-height: 1.2;
+}
+
+.stat.warning .stat-value,
+.stat.error .stat-value {
+    background: none;
+    -webkit-text-fill-color: currentColor;
+}
+
+.stat.warning {
+    border-color: color-mix(in srgb, var(--warning) 45%, var(--border));
+}
+
+.stat.warning .stat-value {
+    color: var(--warning);
+}
+
+.stat.error {
+    border-color: color-mix(in srgb, var(--error) 45%, var(--border));
+}
+
+.stat.error .stat-value {
+    color: var(--error);
 }
 
 .callout {
-    border-radius: 8px;
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--border);
-    margin: 0.75rem 0;
+    --tone: var(--border);
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+    margin: 1rem 0;
+    padding: 1rem 1.15rem;
+    border: 1px solid color-mix(in srgb, var(--tone) 40%, var(--border));
+    border-left: 4px solid var(--tone);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--tone) 7%, var(--surface));
 }
 
 .callout.success {
-    border-color: var(--success);
+    --tone: var(--success);
 }
 
 .callout.warning {
-    border-color: var(--warning);
+    --tone: var(--warning);
+}
+
+.callout.error {
+    --tone: var(--error);
+}
+
+.callout-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    background: var(--tone);
+    color: var(--surface);
+    font-weight: 800;
+    line-height: 1;
+}
+
+.callout-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.callout-body > p {
+    margin: 0.25rem 0 0;
+}
+
+.callout-body > .callout-title {
+    margin: 0.1rem 0 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.report-section {
+    margin-top: 1.1rem;
+}
+
+.report-section h3 {
+    margin: 0 0 0.5rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.report-section h3 .count {
+    margin-left: 0.45rem;
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+.report-section .muted.small {
+    margin: -0.25rem 0 0.5rem;
+}
+
+.report-section .report-more.muted.small {
+    margin: 0.45rem 0 0;
+}
+
+.chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.chip {
+    padding: 0.15rem 0.6rem;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: var(--tag-bg);
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+}
+
+.chip.warn {
+    border-color: color-mix(in srgb, var(--warning) 40%, transparent);
+    background: color-mix(in srgb, var(--warning) 12%, var(--surface));
+}
+
+.chip.more {
+    border: 1px dashed var(--border);
+    background: none;
+    color: var(--muted);
+}
+
+.report-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    overflow: hidden;
+}
+
+.report-rows > li {
+    display: grid;
+    grid-template-columns: minmax(7rem, 13rem) minmax(0, 1fr);
+    align-items: start;
+    gap: 0.75rem;
+    padding: 0.55rem 0.8rem;
+}
+
+.report-rows > li + li {
+    border-top: 1px solid var(--border);
+}
+
+.report-rows > li:has(.rename-arrow) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.row-name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.rename-arrow {
+    color: var(--muted);
 }
 
 .error {
@@ -569,6 +733,11 @@ ul.compact {
 @media (max-width: 760px) {
     .stats {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .report-rows > li {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.35rem;
     }
 
     .split {

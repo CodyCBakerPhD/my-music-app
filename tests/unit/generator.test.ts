@@ -97,7 +97,16 @@ describe("checkFolder", () => {
                 ["Mix", ["c"]],
                 ["Other", ["d", "e", "f"]],
             ]),
+            caseMismatches: new Map(),
         });
+    });
+
+    test("pairs a missing song with a source file that differs only in capitals", () => {
+        const layout = classifyFiles([input("source/a.mp3"), input("source/B.mp3"), input("source/C (live).mp3")]);
+        const check = checkFolder(layout, library);
+        expect(check.caseMismatches).toEqual(new Map([["b", "B"]]));
+        // The build still matches names exactly, so the playlist is still skipped.
+        expect(check.playlistsToSkip.get("Mix")).toEqual(["b", "c"]);
     });
 
     test("skips no playlist when every song has a source file", () => {
