@@ -109,18 +109,28 @@ test.describe("Music page", () => {
 
         await page.locator("#folder_input").setInputFiles(MUSIC_FOLDER);
         await expect(page.locator("#folder_name")).toHaveText("music");
-        await expect(page.locator("#folder_check")).toContainText("Found 6 source songs and 1 modified versions.");
-        await expect(page.locator("#folder_check")).toContainText("Source files not described in the metadata (2)");
+        await expect(page.locator("#folder_check .stat")).toHaveText([
+            "6 source songs",
+            "1 modified version",
+            /^\d+ songs with no source file$/,
+            "2 source files not in the metadata",
+        ]);
+        await expect(page.locator("#folder_check .callout.warning .callout-title")).toHaveText(
+            /playlists won't be written$/
+        );
+        // Alan Wake has every song in the fixture folder, so it is written below rather than warned about.
+        await expect(page.locator("#folder_check .row-name", { hasText: /^Alan Wake$/ })).toHaveCount(0);
 
         const downloadPromise = page.waitForEvent("download");
         await page.locator("#generate_btn").click();
         const download = await downloadPromise;
         expect(download.suggestedFilename()).toBe("vlc.zip");
 
-        await expect(page.locator("#build_result .callout")).toContainText(
-            "Done, with problems. Converted 4, copied 1 modified"
+        await expect(page.locator("#build_result .callout.warning .callout-title")).toHaveText(
+            "Build finished with problems"
         );
-        await expect(page.locator("#build_result")).toContainText("Broken: EncodingError");
+        await expect(page.locator("#build_result .stat").first()).toHaveText("4 songs converted");
+        await expect(page.locator("#build_result .report-rows").first()).toContainText("BrokenEncodingError");
         await expect(page.locator("#progress_label")).toHaveText(/^6 \/ 6/);
         await expect(page.locator("#download_link")).toBeVisible();
 
@@ -215,7 +225,7 @@ test.describe("Music page", () => {
         await page.goto("/#build");
         await expect(page.locator("#reuse_folder_btn")).toBeHidden();
         await page.locator("#pick_folder_btn").click();
-        await expect(page.locator("#folder_check")).toContainText("Found 1 source songs");
+        await expect(page.locator("#folder_check .stat").first()).toHaveText("1 source song");
         await expect(page.locator("#reuse_folder_btn")).toHaveText('Use "music" again');
 
         await page.evaluate(() => sessionStorage.setItem("keep-storage", "1"));
@@ -225,7 +235,7 @@ test.describe("Music page", () => {
         await expect(page.locator("#pick_folder_btn")).toHaveText("Choose another folder…");
         await page.locator("#reuse_folder_btn").click();
         await expect(page.locator("#folder_name")).toHaveText("music");
-        await expect(page.locator("#folder_check")).toContainText("Found 1 source songs");
+        await expect(page.locator("#folder_check .stat").first()).toHaveText("1 source song");
         await expect(page.locator("#generate_btn")).toBeEnabled();
 
         await page.locator("#forget_folder_btn").click();

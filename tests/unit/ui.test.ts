@@ -173,24 +173,86 @@ describe("app", () => {
 });
 
 describe("build reports", () => {
-    test("folder check lists the gaps", () => {
+    const sourceFiles = (...names: string[]) =>
+        classifyFiles(names.map((name) => ({ path: `music/source/${name}.mp3`, file: new Blob() })));
+    const cards = (selector: string) =>
+        [...document.querySelectorAll(`${selector} .stat`)].map((card) => card.textContent);
+    const section = (selector: string, title: string): HTMLElement | undefined =>
+        [...document.querySelectorAll<HTMLElement>(`${selector} .report-section`)].find((element) =>
+            element.querySelector("h3")?.textContent?.startsWith(title)
+        );
+    const chipsIn = (element: Element | null | undefined) =>
+        [...(element?.querySelectorAll(".chip") ?? [])].map((chip) => chip.textContent);
+
+    test("folder check summarizes the folder in cards", () => {
         const layout = classifyFiles([
             { path: "music/source/Alicia.mp3", file: new Blob() },
             { path: "music/source/Stray.mp3", file: new Blob() },
             { path: "music/cover.jpg", file: new Blob() },
         ]);
         renderFolderCheck(layout, library);
-        const text = $("#folder_check").textContent ?? "";
-        expect(text).toContain("Found 2 source songs and 0 modified versions. 1 other files will be ignored.");
-        expect(text).toContain("Songs in the metadata with no source file (3)");
-        expect(text).toContain("Source files not described in the metadata (1)");
-        expect(text).not.toContain("Modified files with no source counterpart");
+        expect(cards("#folder_check")).toEqual([
+            "2 source songs",
+            "0 modified versions",
+            "3 songs with no source file",
+            "1 source file not in the metadata",
+        ]);
+        expect($("#folder_check .stat.warning").textContent).toBe("3 songs with no source file");
+        expect($("#folder_check").textContent).toContain("1 other file will be ignored.");
+        expect(chipsIn(section("#folder_check", "Source files not in the metadata"))).toEqual(["Stray"]);
+        expect(section("#folder_check", "Modified files with no source file")).toBeUndefined();
+        expect(document.querySelector("#folder_check details")).toBeNull();
     });
 
-    test("long lists are truncated", () => {
+    test("folder check warns about the playlists the build will skip", () => {
+        renderFolderCheck(sourceFiles("Wide Awake", "Alicia", "Lone"), library);
+        const warning = $("#folder_check .callout.warning");
+        expect(warning.querySelector(".callout-title")?.textContent).toBe("2 playlists won't be written");
+        const rows = [
+            ...(section("#folder_check", "Playlists that won't be written")?.querySelectorAll(".report-rows > li") ??
+                []),
+        ];
+        expect(rows.map((row) => [row.querySelector(".row-name")?.textContent, chipsIn(row)])).toEqual([
+            ["Games", ["Ghost song"]],
+            ["Workout", ["Barricades"]],
+        ]);
+        expect(chipsIn(section("#folder_check", "Songs with no source file"))).toEqual(["Barricades"]);
+    });
+
+    test("folder check names files that differ from a song only in capitals", () => {
+        renderFolderCheck(sourceFiles("Wide Awake", "alicia", "Barricades", "Lone", "Ghost song"), library);
+        const rename = section("#folder_check", "Rename to match the metadata");
+        expect([...(rename?.querySelectorAll("code") ?? [])].map((code) => code.textContent)).toEqual([
+            "alicia",
+            "Alicia",
+        ]);
+    });
+
+    test("folder check says when no playlist uses the missing songs", () => {
+        const solo = parseLibrary({ "./data/song_metadata/Solo.yaml": "- name: Only one\n" }, {});
+        renderFolderCheck(sourceFiles("Something else"), solo);
+        expect($("#folder_check .callout.warning .callout-title").textContent).toBe("1 song with no source file");
+        expect($("#folder_check .callout.warning").textContent).toContain("No playlist uses them");
+    });
+
+    test("folder check has no warning when every song has a source file", () => {
+        renderFolderCheck(sourceFiles("Wide Awake", "Alicia", "Barricades", "Lone", "Ghost song"), library);
+        expect($("#folder_check .callout")).toBeNull();
+        expect($("#folder_check .stat.warning")).toBeNull();
+    });
+
+    test("folder check leaves an empty source folder to the build's own error", () => {
+        renderFolderCheck(classifyFiles([]), library);
+        expect($("#folder_check .callout")).toBeNull();
+        expect($("#folder_check .stat.warning")).toBeNull();
+    });
+
+    test("long chip lists are summed up", () => {
         const files = Array.from({ length: 60 }, (_, index) => ({ path: `source/s${index}.mp3`, file: new Blob() }));
         renderFolderCheck(classifyFiles(files), library);
-        expect($("#folder_check").textContent).toContain("…and 10 more");
+        const chips = chipsIn(section("#folder_check", "Source files not in the metadata"));
+        expect(chips).toHaveLength(31);
+        expect(chips.at(-1)).toBe("+30 more");
     });
 
     test("result summarizes success", () => {
@@ -203,9 +265,8 @@ describe("build reports", () => {
             countMismatch: null,
         };
         renderResult(result);
-        expect($("#build_result .callout.success").textContent).toBe(
-            "Done. Converted 2, copied 1 modified, wrote 1 playlists."
-        );
+        expect($("#build_result .callout.success .callout-title").textContent).toBe("Build finished");
+        expect(cards("#build_result")).toEqual(["2 songs converted", "1 copied from modified/", "1 playlist written"]);
     });
 
     test("result lists problems", () => {
@@ -213,19 +274,46 @@ describe("build reports", () => {
             converted: [],
             copied: [],
             errors: [{ song: "a", message: "bad" }],
-            playlistsIncomplete: new Map([["Mix", ["a", "b", "c", "d", "e", "f"]]]),
+            playlistsIncomplete: new Map([
+                ["Mix", ["a", "b", "c", "d", "e", "f"]],
+                ["Short", ["a"]],
+            ]),
             playlistsWritten: [],
             countMismatch: { pre: 1, post: 0 },
         };
         renderResult(result);
-        const text = $("#build_result").textContent ?? "";
-        expect($("#build_result .callout.warning")).not.toBeNull();
-        expect(text).toContain("File counts (pre: 1, post: 0) do not match.");
-        expect(text).toContain("a: bad");
-        expect(text).toContain("Mix: missing a, b, c, d, e, …");
-        expect(text).toContain("Playlists skipped for missing songs (not written) (1)");
-        for (const details of document.querySelectorAll("#build_result details")) {
-            expect((details as HTMLDetailsElement).open).toBe(true);
-        }
+        expect($("#build_result .callout.warning .callout-title").textContent).toBe("Build finished with problems");
+        expect(cards("#build_result")).toEqual([
+            "0 songs converted",
+            "0 copied from modified/",
+            "0 playlists written",
+            "2 playlists skipped",
+            "1 song failed",
+        ]);
+        expect($("#build_result").textContent).toContain("File counts (pre: 1, post: 0) do not match.");
+        expect(section("#build_result", "Songs that failed")?.querySelector(".report-rows")?.textContent).toBe("abad");
+        const rows = [
+            ...(section("#build_result", "Playlists not written")?.querySelectorAll(".report-rows > li") ?? []),
+        ];
+        // Quickest to fix first; long chip lists end in a count of the rest.
+        expect(rows.map((row) => [row.querySelector(".row-name")?.textContent, chipsIn(row)])).toEqual([
+            ["Short", ["a"]],
+            ["Mix", ["a", "b", "c", "d", "+2 more"]],
+        ]);
+    });
+
+    test("result sums up playlists past the row limit", () => {
+        const playlistsIncomplete = new Map(Array.from({ length: 13 }, (_, index) => [`P${index}`, ["x"]]));
+        renderResult({
+            converted: [],
+            copied: [],
+            errors: [],
+            playlistsWritten: [],
+            playlistsIncomplete,
+            countMismatch: null,
+        });
+        const skipped = section("#build_result", "Playlists not written");
+        expect(skipped?.querySelectorAll(".report-rows > li")).toHaveLength(10);
+        expect(skipped?.textContent).toContain("…and 3 more playlists.");
     });
 });

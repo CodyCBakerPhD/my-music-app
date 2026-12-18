@@ -220,64 +220,231 @@ export function renderSongs(library: Library, filter: string, root: Document = d
 
 // ── Build ────────────────────────────────────────────────────────────────────
 
-function list(title: string, items: readonly string[], { limit = 50, open = false } = {}): HTMLElement | null {
-    if (items.length === 0) return null;
+/** Most chips shown in one cloud before the rest are summed up as `+N more`. */
+const CHIP_LIMIT = 30;
+/** Most skipped playlists listed before the rest are summed up. */
+const PLAYLIST_ROW_LIMIT = 10;
+
+type Tone = "success" | "warning" | "error";
+
+/** `playlist` for one, `playlists` otherwise. */
+function noun(count: number, singular: string, plural = `${singular}s`): string {
+    return count === 1 ? singular : plural;
+}
+
+/** `1 playlist`, `3 playlists` */
+function counted(count: number, singular: string, plural = `${singular}s`): string {
+    return `${count} ${noun(count, singular, plural)}`;
+}
+
+function chips(items: readonly string[], { limit = CHIP_LIMIT, tone = "" } = {}): HTMLElement {
     const shown = items.slice(0, limit);
     return h(
-        "details",
-        { open },
-        h("summary", {}, `${title} (${items.length})`),
-        h("ul", { class: "compact" }, ...shown.map((item) => h("li", {}, item))),
-        items.length > limit ? h("p", { class: "muted" }, `…and ${items.length - limit} more`) : null
+        "ul",
+        { class: "chip-list" },
+        ...shown.map((item) => h("li", { class: tone ? `chip ${tone}` : "chip" }, item)),
+        items.length > limit ? h("li", { class: "chip more" }, `+${items.length - limit} more`) : null
     );
+}
+
+function reportSection(title: string, count: number, ...body: Child[]): HTMLElement {
+    return h(
+        "section",
+        { class: "report-section" },
+        h("h3", {}, title, " ", h("span", { class: "count" }, String(count))),
+        ...body
+    );
+}
+
+/** A row of summary cards: `[label, value, tone?]`. */
+function summaryCards(cards: readonly [string, number, Tone?][]): HTMLElement {
+    return h(
+        "div",
+        { class: "report-stats" },
+        ...cards.map(([label, value, tone]) =>
+            h(
+                "div",
+                { class: tone ? `stat ${tone}` : "stat" },
+                h("span", { class: "stat-value" }, String(value)),
+                // Not rendered between flex items; keeps the card's text readable when copied.
+                " ",
+                h("span", {}, label)
+            )
+        )
+    );
+}
+
+const CALLOUT_ICONS: Record<Tone, string> = { success: "✓", warning: "!", error: "×" };
+
+function callout(tone: Tone, title: string, ...body: Child[]): HTMLElement {
+    return h(
+        "div",
+        { class: `callout ${tone}` },
+        h("span", { class: "callout-icon", "aria-hidden": "true" }, CALLOUT_ICONS[tone]),
+        h("div", { class: "callout-body" }, h("p", { class: "callout-title" }, title), ...body)
+    );
+}
+
+/** Skipped playlists, those missing the fewest songs (the quickest to fix) first. */
+function playlistRows(playlists: ReadonlyMap<string, readonly string[]>): HTMLElement {
+    const sorted = [...playlists].sort(([, a], [, b]) => a.length - b.length);
+    const rest = sorted.length - PLAYLIST_ROW_LIMIT;
+    return h(
+        "div",
+        {},
+        h(
+            "ul",
+            { class: "report-rows" },
+            ...sorted
+                .slice(0, PLAYLIST_ROW_LIMIT)
+                .map(([name, missing]) =>
+                    h("li", {}, h("span", { class: "row-name" }, name), chips(missing, { limit: 4, tone: "warn" }))
+                )
+        ),
+        rest > 0 ? h("p", { class: "report-more muted small" }, `…and ${counted(rest, "more playlist")}.`) : null
+    );
+}
+
+function noteLine(text: string): HTMLElement {
+    return h("p", { class: "muted small" }, text);
 }
 
 export function renderFolderCheck(layout: FolderLayout, library: Library, root: Document = document): void {
     const check = checkFolder(layout, library);
     const container = byId("folder_check", root);
     container.hidden = false;
+    // An empty `source/` already stops the build with its own error, so warn only once there is something to build.
+    const hasSources = layout.source.size > 0;
+    const toSkip = hasSources ? check.playlistsToSkip : new Map<string, string[]>();
+    const missing = check.missingFromSource;
+    const renames = [...check.caseMismatches];
     fill(
         container,
-        h(
-            "p",
-            {},
-            `Found ${layout.source.size} source songs and ${layout.modified.size} modified versions.`,
-            layout.ignored.length > 0 ? ` ${layout.ignored.length} other files will be ignored.` : ""
-        ),
-        list("Songs in the metadata with no source file", check.missingFromSource),
-        list("Source files not described in the metadata", check.notInMetadata),
-        list("Modified files with no source counterpart", check.orphanedModified)
+        summaryCards([
+            [`source ${noun(layout.source.size, "song")}`, layout.source.size],
+            [`modified ${noun(layout.modified.size, "version")}`, layout.modified.size],
+            [
+                `${noun(missing.length, "song")} with no source file`,
+                missing.length,
+                hasSources && missing.length > 0 ? "warning" : undefined,
+            ],
+            [`source ${noun(check.notInMetadata.length, "file")} not in the metadata`, check.notInMetadata.length],
+        ]),
+        layout.ignored.length > 0 ? noteLine(`${counted(layout.ignored.length, "other file")} will be ignored.`) : null,
+        hasSources && (missing.length > 0 || toSkip.size > 0)
+            ? callout(
+                  "warning",
+                  toSkip.size > 0
+                      ? `${counted(toSkip.size, "playlist")} won't be written`
+                      : `${counted(missing.length, "song")} with no source file`,
+                  h(
+                      "p",
+                      {},
+                      toSkip.size > 0
+                          ? `${toSkip.size === 1 ? "It uses" : "Each one uses"} a song with no file in source/. Add the ` +
+                                "files, named exactly like the songs (capitals count), then choose the folder again."
+                          : "No playlist uses them, so every playlist can still be written."
+                  ),
+                  renames.length > 0
+                      ? reportSection(
+                            "Rename to match the metadata",
+                            renames.length,
+                            h(
+                                "ul",
+                                { class: "report-rows" },
+                                ...renames.map(([song, stem]) =>
+                                    h(
+                                        "li",
+                                        {},
+                                        h("code", {}, stem),
+                                        h("span", { class: "rename-arrow", "aria-label": "rename to" }, "→"),
+                                        h("code", {}, song)
+                                    )
+                                )
+                            )
+                        )
+                      : null,
+                  toSkip.size > 0
+                      ? reportSection("Playlists that won't be written", toSkip.size, playlistRows(toSkip))
+                      : null,
+                  missing.length > 0
+                      ? reportSection("Songs with no source file", missing.length, chips(missing, { tone: "warn" }))
+                      : null
+              )
+            : null,
+        check.notInMetadata.length > 0
+            ? reportSection(
+                  "Source files not in the metadata",
+                  check.notInMetadata.length,
+                  noteLine("These are still converted; a playlist lists them only if it names them exactly."),
+                  chips(check.notInMetadata)
+              )
+            : null,
+        check.orphanedModified.length > 0
+            ? reportSection(
+                  "Modified files with no source file",
+                  check.orphanedModified.length,
+                  noteLine("These are ignored, since each modified file stands in for a source file of the same name."),
+                  chips(check.orphanedModified)
+              )
+            : null
     );
 }
 
 export function renderResult(result: GenerationResult, root: Document = document): void {
-    const incomplete = [...result.playlistsIncomplete].map(
-        ([name, missing]) => `${name}: missing ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? ", …" : ""}`
-    );
-    const ok = result.errors.length === 0 && result.playlistsIncomplete.size === 0 && result.countMismatch === null;
+    const skipped = result.playlistsIncomplete.size;
+    const failed = result.errors.length;
+    const ok = failed === 0 && skipped === 0 && result.countMismatch === null;
+    const cards: [string, number, Tone?][] = [
+        [`${noun(result.converted.length, "song")} converted`, result.converted.length],
+        ["copied from modified/", result.copied.length],
+        [`${noun(result.playlistsWritten.length, "playlist")} written`, result.playlistsWritten.length],
+    ];
+    if (skipped > 0) cards.push([`${noun(skipped, "playlist")} skipped`, skipped, "warning"]);
+    if (failed > 0) cards.push([`${noun(failed, "song")} failed`, failed, "error"]);
     fill(
         byId("build_result", root),
-        h(
-            "div",
-            { class: ok ? "callout success" : "callout warning" },
-            h("strong", {}, ok ? "Done." : "Done, with problems."),
-            ` Converted ${result.converted.length}, copied ${result.copied.length} modified, wrote ${result.playlistsWritten.length} playlists.`
-        ),
-        result.countMismatch
-            ? h(
-                  "p",
-                  { class: "error" },
-                  `File counts (pre: ${result.countMismatch.pre}, post: ${result.countMismatch.post}) do not match.`
-              )
-            : null,
-        // Open by default: a skipped playlist is not written at all, so any older
-        // copy of it (on the phone, say) is left without the newer songs.
-        list(
-            "Songs that failed (see logs/)",
-            result.errors.map((error) => `${error.song}: ${error.message}`),
-            { open: true }
-        ),
-        list("Playlists skipped for missing songs (not written)", incomplete, { open: true })
+        callout(
+            ok ? "success" : "warning",
+            ok ? "Build finished" : "Build finished with problems",
+            summaryCards(cards),
+            result.countMismatch
+                ? h(
+                      "p",
+                      { class: "error" },
+                      `File counts (pre: ${result.countMismatch.pre}, post: ${result.countMismatch.post}) do not match.`
+                  )
+                : null,
+            failed > 0
+                ? reportSection(
+                      "Songs that failed",
+                      failed,
+                      noteLine("Their error logs are in logs/."),
+                      h(
+                          "ul",
+                          { class: "report-rows" },
+                          ...result.errors.map((error) =>
+                              h(
+                                  "li",
+                                  {},
+                                  h("span", { class: "row-name" }, error.song),
+                                  h("span", { class: "error" }, error.message)
+                              )
+                          )
+                      )
+                  )
+                : null,
+            // A skipped playlist is not written at all, so any older copy of it
+            // (on the phone, say) is left without the newer songs.
+            skipped > 0
+                ? reportSection(
+                      "Playlists not written",
+                      skipped,
+                      noteLine("Any older copy of these, on your phone say, is left without the newer songs."),
+                      playlistRows(result.playlistsIncomplete)
+                  )
+                : null
+        )
     );
 }
 
@@ -332,12 +499,18 @@ function initBuild(library: Library, root: Document, handleStore?: HandleStore):
         renderFolderCheck(layout, library, root);
         generateButton.disabled = layout.source.size === 0;
         byId("build_result", root).replaceChildren(
-            layout.source.size === 0 ? h("p", { class: "error" }, "No songs found in a 'source' folder.") : ""
+            layout.source.size === 0
+                ? callout(
+                      "error",
+                      "No songs found",
+                      h("p", {}, "The chosen folder needs a source/ folder holding the songs.")
+                  )
+                : ""
         );
     };
 
     const showError = (error: unknown): void => {
-        byId("build_result", root).replaceChildren(h("p", { class: "error" }, String(error)));
+        byId("build_result", root).replaceChildren(callout("error", "Something went wrong", h("p", {}, String(error))));
     };
 
     const useDirectory = async (handle: FileSystemDirectoryHandle): Promise<void> => {
@@ -431,7 +604,9 @@ function initBuild(library: Library, root: Document, handleStore?: HandleStore):
                 downloadLink.click();
             }
         } catch (error) {
-            byId("build_result", root).replaceChildren(h("p", { class: "error" }, String(error)));
+            byId("build_result", root).replaceChildren(
+                callout("error", "Something went wrong", h("p", {}, String(error)))
+            );
         } finally {
             generateButton.disabled = false;
             pickButton.disabled = false;

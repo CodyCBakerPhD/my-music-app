@@ -68,6 +68,10 @@ export interface FolderCheck {
     notInMetadata: string[];
     /** Files in `modified/` with no counterpart in `source/`. */
     orphanedModified: string[];
+    /** Playlist name → its songs with no file in `source/`; the build will not write these playlists. */
+    playlistsToSkip: Map<string, string[]>;
+    /** Song with no source file → a source file stem that differs from it only in capitals. */
+    caseMismatches: Map<string, string>;
 }
 
 export function splitStem(fileName: string): { stem: string; extension: string } {
@@ -102,12 +106,34 @@ export function classifyFiles(files: readonly InputFile[]): FolderLayout {
     return layout;
 }
 
+/** Song names and file stems compared without regard to capitals or Unicode composition. */
+function looseKey(name: string): string {
+    return name.normalize("NFC").toLowerCase();
+}
+
 export function checkFolder(layout: FolderLayout, library: Library): FolderCheck {
     const described = new Set(library.songs.map((song) => song.name));
+    const missingFromSource = [...described].filter((name) => !layout.source.has(name));
+    const notInMetadata = [...layout.source.keys()].filter((stem) => !described.has(stem));
+    const undescribedByKey = new Map(notInMetadata.map((stem) => [looseKey(stem), stem]));
     return {
-        missingFromSource: [...described].filter((name) => !layout.source.has(name)),
-        notInMetadata: [...layout.source.keys()].filter((stem) => !described.has(stem)),
+        missingFromSource,
+        notInMetadata,
         orphanedModified: [...layout.modified.keys()].filter((stem) => !layout.source.has(stem)),
+        playlistsToSkip: new Map(
+            library.playlists
+                .map((playlist): [string, string[]] => [
+                    playlist.name,
+                    playlist.songs.filter((song) => !layout.source.has(song)),
+                ])
+                .filter(([, missing]) => missing.length > 0)
+        ),
+        caseMismatches: new Map(
+            missingFromSource.flatMap((song): [string, string][] => {
+                const stem = undescribedByKey.get(looseKey(song));
+                return stem === undefined ? [] : [[song, stem]];
+            })
+        ),
     };
 }
 

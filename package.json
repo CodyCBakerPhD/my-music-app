@@ -1,6 +1,6 @@
 {
     "name": "my-music-app",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Music manager (VLC helper): browse song metadata and playlists, and build VLC-ready folders in the browser.",
     "private": true,
     "type": "module",
