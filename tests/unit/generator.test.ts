@@ -93,7 +93,16 @@ describe("checkFolder", () => {
             missingFromSource: ["c", "d", "e", "f"],
             notInMetadata: ["stray"],
             orphanedModified: ["orphan"],
+            playlistsToSkip: new Map([
+                ["Mix", ["c"]],
+                ["Other", ["d", "e", "f"]],
+            ]),
         });
+    });
+
+    test("skips no playlist when every song has a source file", () => {
+        const layout = classifyFiles(["a", "b", "c", "d", "e", "f"].map((name) => input(`source/${name}.mp3`)));
+        expect(checkFolder(layout, library).playlistsToSkip).toEqual(new Map());
     });
 });
 

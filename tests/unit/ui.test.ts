@@ -187,6 +187,43 @@ describe("build reports", () => {
         expect(text).not.toContain("Modified files with no source counterpart");
     });
 
+    test("folder check warns about the playlists the build will skip", () => {
+        const layout = classifyFiles(
+            ["Wide Awake", "Alicia", "Lone"].map((name) => ({ path: `source/${name}.mp3`, file: new Blob() }))
+        );
+        renderFolderCheck(layout, library);
+        expect($("#folder_check .callout.warning").textContent).toBe(
+            "Some songs have no source file. The build will not write the playlists that use them, listed below."
+        );
+        const [skipped, missing] = [...document.querySelectorAll<HTMLDetailsElement>("#folder_check details")];
+        expect(skipped.textContent).toContain("Playlists the build will skip (not written) (2)");
+        expect(skipped.textContent).toContain("Games: missing Ghost song");
+        expect(skipped.textContent).toContain("Workout: missing Barricades");
+        expect(skipped.open).toBe(true);
+        expect(missing.textContent).toContain("Songs in the metadata with no source file (1)");
+        expect(missing.open).toBe(true);
+    });
+
+    test("folder check has no warning when every song has a source file", () => {
+        const layout = classifyFiles(
+            ["Wide Awake", "Alicia", "Barricades", "Lone", "Ghost song"].map((name) => ({
+                path: `source/${name}.mp3`,
+                file: new Blob(),
+            }))
+        );
+        renderFolderCheck(layout, library);
+        const text = $("#folder_check").textContent ?? "";
+        expect($("#folder_check .callout")).toBeNull();
+        expect(text).not.toContain("Playlists the build will skip");
+        expect(text).not.toContain("Songs in the metadata with no source file");
+    });
+
+    test("folder check leaves an empty source folder to the build's own error", () => {
+        renderFolderCheck(classifyFiles([]), library);
+        expect($("#folder_check .callout")).toBeNull();
+        expect($("#folder_check").textContent).not.toContain("Playlists the build will skip");
+    });
+
     test("long lists are truncated", () => {
         const files = Array.from({ length: 60 }, (_, index) => ({ path: `source/s${index}.mp3`, file: new Blob() }));
         renderFolderCheck(classifyFiles(files), library);

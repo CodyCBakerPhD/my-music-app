@@ -111,6 +111,9 @@ test.describe("Music page", () => {
         await expect(page.locator("#folder_name")).toHaveText("music");
         await expect(page.locator("#folder_check")).toContainText("Found 6 source songs and 1 modified versions.");
         await expect(page.locator("#folder_check")).toContainText("Source files not described in the metadata (2)");
+        await expect(page.locator("#folder_check .callout.warning")).toContainText("Some songs have no source file.");
+        // Alan Wake has every song in the fixture folder, so it is written below rather than warned about.
+        await expect(page.locator("#folder_check")).not.toContainText("Alan Wake: missing");
 
         const downloadPromise = page.waitForEvent("download");
         await page.locator("#generate_btn").click();

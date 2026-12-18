@@ -68,6 +68,8 @@ export interface FolderCheck {
     notInMetadata: string[];
     /** Files in `modified/` with no counterpart in `source/`. */
     orphanedModified: string[];
+    /** Playlist name → its songs with no file in `source/`; the build will not write these playlists. */
+    playlistsToSkip: Map<string, string[]>;
 }
 
 export function splitStem(fileName: string): { stem: string; extension: string } {
@@ -108,6 +110,14 @@ export function checkFolder(layout: FolderLayout, library: Library): FolderCheck
         missingFromSource: [...described].filter((name) => !layout.source.has(name)),
         notInMetadata: [...layout.source.keys()].filter((stem) => !described.has(stem)),
         orphanedModified: [...layout.modified.keys()].filter((stem) => !layout.source.has(stem)),
+        playlistsToSkip: new Map(
+            library.playlists
+                .map((playlist): [string, string[]] => [
+                    playlist.name,
+                    playlist.songs.filter((song) => !layout.source.has(song)),
+                ])
+                .filter(([, missing]) => missing.length > 0)
+        ),
     };
 }
 

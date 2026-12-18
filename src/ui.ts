@@ -232,10 +232,20 @@ function list(title: string, items: readonly string[], { limit = 50, open = fals
     );
 }
 
+/** `Playlist: missing a, b, c, d, e, …` for each playlist held back by missing songs. */
+function describeMissing(playlists: ReadonlyMap<string, readonly string[]>): string[] {
+    return [...playlists].map(
+        ([name, missing]) => `${name}: missing ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? ", …" : ""}`
+    );
+}
+
 export function renderFolderCheck(layout: FolderLayout, library: Library, root: Document = document): void {
     const check = checkFolder(layout, library);
     const container = byId("folder_check", root);
     container.hidden = false;
+    // An empty `source/` already stops the build with its own error, so warn only once there is something to build.
+    const toSkip = layout.source.size > 0 ? describeMissing(check.playlistsToSkip) : [];
+    const warn = layout.source.size > 0 && (check.missingFromSource.length > 0 || toSkip.length > 0);
     fill(
         container,
         h(
@@ -244,16 +254,25 @@ export function renderFolderCheck(layout: FolderLayout, library: Library, root: 
             `Found ${layout.source.size} source songs and ${layout.modified.size} modified versions.`,
             layout.ignored.length > 0 ? ` ${layout.ignored.length} other files will be ignored.` : ""
         ),
-        list("Songs in the metadata with no source file", check.missingFromSource),
+        warn
+            ? h(
+                  "div",
+                  { class: "callout warning" },
+                  h("strong", {}, "Some songs have no source file."),
+                  toSkip.length > 0
+                      ? " The build will not write the playlists that use them, listed below."
+                      : " No playlist uses them, so no playlist is skipped."
+              )
+            : null,
+        list("Playlists the build will skip (not written)", toSkip, { open: true }),
+        list("Songs in the metadata with no source file", check.missingFromSource, { open: warn }),
         list("Source files not described in the metadata", check.notInMetadata),
         list("Modified files with no source counterpart", check.orphanedModified)
     );
 }
 
 export function renderResult(result: GenerationResult, root: Document = document): void {
-    const incomplete = [...result.playlistsIncomplete].map(
-        ([name, missing]) => `${name}: missing ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? ", …" : ""}`
-    );
+    const incomplete = describeMissing(result.playlistsIncomplete);
     const ok = result.errors.length === 0 && result.playlistsIncomplete.size === 0 && result.countMismatch === null;
     fill(
         byId("build_result", root),
