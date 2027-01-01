@@ -30,7 +30,7 @@
     },
     "homepage": "https://github.com/CodyCBakerPhD/my-music-app#readme",
     "dependencies": {
-        "fflate": "^0.8.3",
+        "fflate": "^0.8.4",
         "js-yaml": "^5.4.2"
     },
     "devDependencies": {
